@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>操作系统进程调度模拟器 - 毕业设计</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <!-- ECharts -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <!-- 自定义样式 -->
+    <link rel="stylesheet" href="../static/css/index.css">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚙️</text></svg>">
+</head>
+<body>
+    
+    <div class="container-fluid">
+        <!-- 导航栏 -->
+        <nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-3">
+            <div class="container-fluid">
+                <a class="navbar-brand" href="#">
+                    <i class="bi bi-cpu"></i> 进程调度模拟器
+                    <small class="text-light ms-2">操作系统课程设计 / 408考研辅助工具</small>
+                </a>
+                <div class="navbar-text">
+                    <span id="current-time" class="badge bg-light text-dark">就绪</span>
+                </div>
+            </div>
+        </nav>
+
+        <div class="row">
+            <!-- 左侧面板：控制和进程管理 -->
+            <div class="col-md-4">
+                <!-- 控制面板 -->
+                <div class="card mb-4">
+                    <div class="card-header bg-primary text-white">
+                        <i class="bi bi-sliders"></i> 控制面板
+                    </div>
+                    <div class="card-body">
+                        <!-- 算法选择 -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">
+                                <i class="bi bi-diagram-3"></i> 调度算法选择
+                            </label>
+                            <div class="row">
+                                <div class="col-6">
+                                    <select id="algorithm-select" class="form-select">
+                                        <option value="FCFS">先来先服务 (FCFS)</option>
+                                        <option value="SJF">短作业优先 (SJF)</option>
+                                        <option value="SJF-P">短作业优先 (抢占式)</option>
+                                        <option value="RR" selected>时间片轮转 (RR)</option>
+                                        <option value="Priority">优先级调度</option>
+                                        <option value="Priority-P">优先级调度 (抢占式)</option>
+                                        <option value="MLFQ">多级反馈队列 (MLFQ)</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <div id="rr-settings" class="input-group">
+                                        <span class="input-group-text">时间片</span>
+                                        <input type="number" id="time-quantum" class="form-control" value="4" min="1" max="20">
+                                        <span class="input-group-text">单位</span>
+                                    </div>
+                                </div>
+                            </div>    
+                            <div id="mlfq-settings" class="row g-2 mb-3" style="display: none;">
+                                <div class="col-4">
+                                    <label class="form-label small">队列数量</label>
+                                    <input type="number" id="mlfq-queue-count" class="form-control form-control-sm" value="3" min="2" max="5">
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small">时间片策略</label>
+                                    <select id="mlfq-time-quantum-mode" class="form-select form-select-sm">
+                                        <option value="increasing">递增</option>
+                                        <option value="fixed">固定</option>
+                                        <option value="custom">自定义</option>
+                                    </select>
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small">基础时间片</label>
+                                    <input type="number" id="mlfq-base-quantum" class="form-control form-control-sm" value="4" min="1" max="20">
+                                </div>
+                                
+                                <!-- 队列详细设置（动态生成） -->
+                                <div id="mlfq-queue-details" class="col-12 mt-2">
+                                    <!-- 将通过JS动态生成 -->
+                                </div>
+                                
+                                <!-- 升降级规则 -->
+                                <div class="col-12">
+                                    <div class="form-check mt-2">
+                                        <input class="form-check-input" type="checkbox" id="mlfq-boosting" checked>
+                                        <label class="form-check-label small" for="mlfq-boosting">
+                                            启用老化提升（防止饥饿）
+                                        </label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="mlfq-premptive" checked>
+                                        <label class="form-check-label small" for="mlfq-premptive">
+                                            启用高优先级抢占
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                                
+                            
+                        </div>
+
+                        <!-- 模拟控制 -->
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">
+                                <i class="bi bi-play-circle"></i> 模拟控制
+                            </label>
+                            <div class="d-flex justify-content-between mb-2">
+                                <button id="btn-start" class="btn btn-success flex-fill me-1">
+                                    <i class="bi bi-play-fill"></i> 开始模拟
+                                </button>
+                                <button id="btn-pause" class="btn btn-warning flex-fill mx-1">
+                                    <i class="bi bi-pause-fill"></i> 暂停
+                                </button>
+                                <button id="btn-reset" class="btn btn-danger flex-fill ms-1">
+                                    <i class="bi bi-arrow-clockwise"></i> 重置
+                                </button>
+                            </div>
+                            <div class="d-flex">
+                                <button id="btn-step" class="btn btn-outline-primary flex-fill me-1">
+                                    <i class="bi bi-skip-forward"></i> 单步执行
+                                </button>
+                                <button id="btn-compare" class="btn btn-outline-info flex-fill ms-1">
+                                    <i class="bi bi-graph-up"></i> 算法对比
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 速度控制 -->
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">
+                                <i class="bi bi-speedometer2"></i> 模拟速度
+                            </label>
+                            <div class="d-flex align-items-center">
+                                <i class="bi bi-turtle text-primary me-2"></i>
+                                <input type="range" class="form-range flex-grow-1" id="speed-slider" min="1" max="10" value="3">
+                                <i class="bi bi-hare text-primary ms-2"></i>
+                            </div>
+                            <div class="text-center small">
+                                <span id="speed-display">中速 (3x)</span>
+                            </div>
+                        </div>
+
+                        <!-- 预设测试用例 -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">
+                                <i class="bi bi-card-checklist"></i> 预设测试用例
+                            </label>
+                            <select id="test-case-select" class="form-select">
+                                <option value="">-- 选择预设测试用例 --</option>
+                                <option value="simple">简单示例 (3个进程)</option>
+                                <option value="starvation">饥饿现象测试</option>
+                                <option value="rr-test">RR时间片测试</option>
+                                <option value="io-intensive">I/O密集型测试</option>
+                                <option value="exam">408考研真题模拟</option>
+                                <option value="random">随机生成</option>
+                            </select>
+                        </div>
+
+                        <!-- 当前状态 -->
+                        <div class="alert alert-info mb-0">
+                            <div class="row">
+                                <div class="col-6">
+                                    <small>状态: <span id="sim-status" class="fw-bold">就绪</span></small>
+                                </div>
+                                <div class="col-6 text-end">
+                                    <small>时间: <span id="sim-time" class="fw-bold">0</span> 单位</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 进程管理面板 -->
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <i class="bi bi-diagram-2"></i> 进程管理
+                    </div>
+                    <div class="card-body">
+                        <!-- 单个进程创建 -->
+                        <div class="mb-4">
+                            <h6 class="border-bottom pb-2">
+                                <i class="bi bi-plus-circle"></i> 创建单个进程
+                            </h6>
+                            <div class="row g-2 mb-2">
+                                <div class="col-3">
+                                    <input type="text" id="pid-input" class="form-control form-control-sm" placeholder="PID" value="P1">
+                                </div>
+                                <div class="col-3">
+                                    <input type="number" id="arrival-input" class="form-control form-control-sm" placeholder="到达" value="0" min="0">
+                                </div>
+                                <div class="col-3">
+                                    <input type="number" id="burst-input" class="form-control form-control-sm" placeholder="运行" value="5" min="1">
+                                </div>
+                                <div class="col-3">
+                                    <input type="number" id="priority-input" class="form-control form-control-sm" placeholder="优先级" value="1" min="1" max="10">
+                                </div>
+                            </div>
+                            <button id="btn-add-process" class="btn btn-sm btn-outline-success w-100">
+                                <i class="bi bi-plus"></i> 添加进程
+                            </button>
+                        </div>
+
+                        <!-- 批量生成 -->
+                        <div class="mb-4">
+                            <h6 class="border-bottom pb-2">
+                                <i class="bi bi-collection"></i> 批量生成进程
+                            </h6>
+                            <div class="row g-2 mb-2">
+                                <div class="col-4">
+                                    <input type="number" id="batch-count" class="form-control form-control-sm" value="5" min="1" max="20" placeholder="数量">
+                                </div>
+                                <div class="col-4">
+                                    <select id="arrival-dist" class="form-select form-select-sm">
+                                        <option value="uniform">均匀分布</option>
+                                        <option value="poisson">泊松分布</option>
+                                        <option value="burst">集中到达</option>
+                                    </select>
+                                </div>
+                                <div class="col-4">
+                                    <select id="burst-dist" class="form-select form-select-sm">
+                                        <option value="short">短作业为主</option>
+                                        <option value="long">长作业为主</option>
+                                        <option value="mixed">混合长度</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button id="btn-generate" class="btn btn-sm btn-outline-primary w-100">
+                                <i class="bi bi-shuffle"></i> 批量生成
+                            </button>
+                        </div>
+
+                        <!-- 进程列表 -->
+                        <div>
+                            <h6 class="border-bottom pb-2">
+                                <i class="bi bi-list-task"></i> 进程列表
+                                <span class="badge bg-secondary float-end" id="process-count">0</span>
+                            </h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover" id="process-table">
+                                    <thead>
+                                        <tr>
+                                            <th>PID</th>
+                                            <th>到达</th>
+                                            <th>运行</th>
+                                            <th>剩余</th>
+                                            <th>优先级</th>
+                                            <th>状态</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="process-list">
+                                        <!-- 进程行将通过JS动态添加 -->
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                                <button id="btn-clear-all" class="btn btn-sm btn-outline-danger">
+                                    <i class="bi bi-trash"></i> 清空全部
+                                </button>
+                                <button id="btn-export" class="btn btn-sm btn-outline-secondary">
+                                    <i class="bi bi-download"></i> 导出数据
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧主区域：可视化和性能分析 -->
+            <div class="col-md-8">
+                <!-- 甘特图区域 -->
+                <div class="card mb-4">
+                    <div class="card-header bg-warning text-dark">
+                        <i class="bi bi-bar-chart"></i> 调度甘特图
+                    </div>
+                    <div class="card-body">
+                        <div id="gantt-chart" style="height: 300px;"></div>
+                        <div class="mt-2 small text-muted">
+                            <i class="bi bi-info-circle"></i> 图示:
+                            <span class="badge bg-success ms-2">运行</span>
+                            <span class="badge bg-warning ms-1">就绪</span>
+                            <span class="badge bg-danger ms-1">阻塞</span>
+                            <span class="badge bg-secondary ms-1">空闲</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 实时状态和性能指标 -->
+                <div class="row">
+                    <!-- 实时状态 -->
+                    <div class="col-md-6 mb-4">
+                        <div class="card h-100">
+                            <div class="card-header bg-info text-white">
+                                <i class="bi bi-speedometer"></i> 实时状态
+                            </div>
+                            <div class="card-body">
+                                <!-- 当前运行进程 -->
+                                <div class="mb-3">
+                                    <h6 class="text-muted">当前运行进程</h6>
+                                    <div class="alert alert-success" id="current-process">
+                                        <div class="text-center">
+                                            <h4 class="mb-1" id="current-pid">--</h4>
+                                            <small id="current-process-detail">无进程运行</small>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 队列状态 -->
+                                <div class="row">
+                                    <div class="col-6">
+                                        <div class="card border-primary mb-3">
+                                            <div class="card-header bg-transparent border-primary py-1">
+                                                <small>就绪队列 <span class="badge bg-primary float-end" id="ready-count">0</span></small>
+                                            </div>
+                                            <div class="card-body p-2">
+                                                <div id="ready-queue" class="queue-container">
+                                                    <!-- 就绪队列进程将动态添加 -->
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="card border-danger mb-3">
+                                            <div class="card-header bg-transparent border-danger py-1">
+                                                <small>阻塞队列 <span class="badge bg-danger float-end" id="blocked-count">0</span></small>
+                                            </div>
+                                            <div class="card-body p-2">
+                                                <div id="blocked-queue" class="queue-container">
+                                                    <!-- 阻塞队列进程将动态添加 -->
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 性能指标 -->
+                    <div class="col-md-6 mb-4">
+                        <div class="card h-100">
+                            <div class="card-header bg-purple text-white">
+                                <i class="bi bi-graph-up"></i> 性能指标
+                            </div>
+                            <div class="card-body">
+                                <div class="row text-center">
+                                    <div class="col-6 mb-3">
+                                        <div class="card bg-light">
+                                            <div class="card-body">
+                                                <h6 class="text-muted">平均周转时间</h6>
+                                                <h3 id="avg-turnaround">0.00</h3>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 mb-3">
+                                        <div class="card bg-light">
+                                            <div class="card-body">
+                                                <h6 class="text-muted">平均等待时间</h6>
+                                                <h3 id="avg-waiting">0.00</h3>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 mb-3">
+                                        <div class="card bg-light">
+                                            <div class="card-body">
+                                                <h6 class="text-muted">CPU利用率</h6>
+                                                <h3 id="cpu-util">0%</h3>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 mb-3">
+                                        <div class="card bg-light">
+                                            <div class="card-body">
+                                                <h6 class="text-muted">吞吐量</h6>
+                                                <h3 id="throughput">0.00</h3>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="progress mb-2" style="height: 20px;">
+                                    <div id="cpu-progress" class="progress-bar progress-bar-striped progress-bar-animated" 
+                                         role="progressbar" style="width: 0%">CPU: 0%</div>
+                                </div>
+                                <div class="small text-muted text-center">
+                                    响应比: <span id="response-ratio">0.00</span> | 
+                                    已完成: <span id="finished-count">0</span> 个进程
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 算法对比分析 -->
+                <div class="card">
+                    <div class="card-header bg-dark text-white">
+                        <i class="bi bi-clipboard-data"></i> 算法对比分析
+                    </div>
+                    <div class="card-body">
+                        <div class="row mb-3">
+                            <div class="col-md-8">
+                                <div id="comparison-chart" style="height: 250px;"></div>
+                            </div>
+                            <div class="col-md-4">
+                                <h6>对比结果</h6>
+                                <table class="table table-sm">
+                                    <thead>
+                                        <tr>
+                                            <th>算法</th>
+                                            <th>周转时间</th>
+                                            <th>平均等待时间</th>
+                                            <th>CPU利用率</th>
+                                            <th>吞吐量</th>
+                                            <th>排名</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="comparison-results">
+                                        <!-- 对比结果将动态添加 -->
+                                    </tbody>
+                                </table>
+                                <button id="btn-run-comparison" class="btn btn-sm btn-outline-dark w-100">
+                                    <i class="bi bi-lightning"></i> 运行对比测试
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 页脚 -->
+        <footer class="mt-4 py-3 text-center text-muted border-top">
+            <small>
+                <i class="bi bi-code-slash"></i> 操作系统进程调度模拟器 - 毕业设计项目 | 
+                计算机科学与技术专业 | 
+                基于 HTML5 + JavaScript + Bootstrap 5 + ECharts
+            </small>
+        </footer>
+    </div>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- 自定义JavaScript -->
+    <script type="module" src="../static/js/index.js"></script>
+    <script>
+        // 算法选择模态框的 HTML
+        const algorithmComparisonModalHTML = `
+        <div class="modal fade" id="algorithmComparisonModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="bi bi-graph-up"></i> 算法对比设置</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">选择要对比的算法：</label>
+                            <div id="algorithm-checkboxes" class="ms-3">
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input algorithm-checkbox" type="checkbox" id="compare-fcfs" checked>
+                                    <label class="form-check-label" for="compare-fcfs">先来先服务 (FCFS)</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input algorithm-checkbox" type="checkbox" id="compare-sjf">
+                                    <label class="form-check-label" for="compare-sjf">短作业优先 (SJF)</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input algorithm-checkbox" type="checkbox" id="compare-sjf-p">
+                                    <label class="form-check-label" for="compare-sjf-p">短作业优先 (抢占式)</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input algorithm-checkbox" type="checkbox" id="compare-rr" checked>
+                                    <label class="form-check-label" for="compare-rr">时间片轮转 (RR)</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input algorithm-checkbox" type="checkbox" id="compare-priority">
+                                    <label class="form-check-label" for="compare-priority">优先级调度</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input algorithm-checkbox" type="checkbox" id="compare-priority-p">
+                                    <label class="form-check-label" for="compare-priority-p">优先级调度 (抢占式)</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">RR算法时间片设置：</label>
+                            <input type="number" id="compare-time-quantum" class="form-control" value="4" min="1" max="20">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">对比参数：</label>
+                            <div class="row">
+                                <div class="col-6">
+                                    <label class="form-label small">运行次数（取平均值）</label>
+                                    <input type="number" id="compare-repetitions" class="form-control" value="3" min="1" max="10">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small">最大模拟时间</label>
+                                    <input type="number" id="compare-max-time" class="form-control" value="100" min="10" max="500">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" id="start-comparison-btn">
+                            <i class="bi bi-play-fill"></i> 开始对比
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+    </script>
+</body>
+</html>
